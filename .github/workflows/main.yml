@@ -11,13 +11,14 @@ jobs:
           additional-urls: https://github.io
       - name: Install ESP32 Core
         run: arduino-cli core install esp32:esp32@2.0.17
-      - name: Compile Merged Binary
+      - name: Compile Binary
         run: |
           mkdir -p sketch_dir out
           cp *.ino sketch_dir/sketch_dir.ino
-          arduino-cli compile --fqbn esp32:esp32:esp32c3:FlashMode=dio,CDCOnBoot=cdc --export-binaries --output-dir out sketch_dir
+          arduino-cli compile --fqbn esp32:esp32:esp32c3:FlashMode=dio,CDCOnBoot=cdc --output-dir out sketch_dir
+          ls -la out/
       - name: Upload Firmware Artifact
         uses: actions/upload-artifact@v4
         with:
           name: tvbgone-esp32c3-firmware
-          path: out/*.merged.bin
+          path: out/*.bin
