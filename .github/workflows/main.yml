@@ -1,0 +1,22 @@
+name: Build ESP32-C3 Firmware
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 Core
+        run: |
+          arduino-cli core update-index --additional-urls https://github.io
+          arduino-cli core install esp32:esp32 --additional-urls https://github.io
+      - name: Compile Merged Binary
+        run: |
+          mkdir -p out
+          arduino-cli compile --fqbn esp32:esp32:esp32c3:FlashMode=dio,CDCOnBoot=cdc --output-dir out .
+      - name: Upload Firmware Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tvbgone-esp32c3-firmware
+          path: out/*.merged.bin
