@@ -3,16 +3,14 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      URL: "https://github.io"
     steps:
       - uses: actions/checkout@v4
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
+        with:
+          additional-urls: https://github.io
       - name: Install ESP32 Core
-        run: |
-          arduino-cli core update-index --additional-urls "$URL"
-          arduino-cli core install esp32:esp32@2.0.17 --additional-urls "$URL"
+        run: arduino-cli core install esp32:esp32@2.0.17
       - name: Compile Merged Binary
         run: |
           mkdir -p sketch_dir out
