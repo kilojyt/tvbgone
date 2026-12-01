@@ -1,4 +1,4 @@
-name: Build ESP32-C3 Firmware
+name: Build Merged ESP32-C3
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -11,14 +11,16 @@ jobs:
           additional-urls: https://github.io
       - name: Install ESP32 Core
         run: arduino-cli core install esp32:esp32@2.0.17
-      - name: Compile Binary
+      - name: Compile and Merge
         run: |
           mkdir -p sketch_dir out
           cp *.ino sketch_dir/sketch_dir.ino
           arduino-cli compile --fqbn esp32:esp32:esp32c3:FlashMode=dio,CDCOnBoot=cdc --output-dir out sketch_dir
-          ls -la out/
-      - name: Upload Firmware Artifact
+          ESPTOOL=$(find ~/.arduino15 -name "esptool.py" | head -n 1)
+          BOOT_APP=$(find ~/.arduino15 -name "boot_app0.bin" | head -n 1)
+          python3 "$ESPTOOL" --chip esp32c3 merge_bin -o out/FULL_FIRMWARE.bin --flash_mode dio --flash_freq 80m --flash_size 4MB 0x0 out/sketch_dir.ino.bootloader.bin 0x8000 out/sketch_dir.ino.partitions.bin 0xe000 "$BOOT_APP" 0x10000 out/sketch_dir.ino.bin
+      - name: Upload Full Binary
         uses: actions/upload-artifact@v4
         with:
-          name: tvbgone-esp32c3-firmware
-          path: out/*.bin
+          name: tvbgone-FULL-0x0
+          path: out/FULL_FIRMWARE.bin
