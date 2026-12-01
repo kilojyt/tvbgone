@@ -5,16 +5,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Python Serial
-        run: pip install --break-system-packages pyserial || pip install pyserial
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
       - name: Install ESP32 Core
         run: |
-          arduino-cli config init
-          arduino-cli config add board_manager.additional_urls https://github.io
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32@3.0.7
+          arduino-cli config set network.connection_timeout 300s
+          arduino-cli core update-index --additional-urls https://github.io
+          arduino-cli core install esp32:esp32@2.0.17 --additional-urls https://github.io
       - name: Compile Merged Binary
         run: |
           mkdir -p sketch_dir out
