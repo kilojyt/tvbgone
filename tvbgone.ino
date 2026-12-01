@@ -61,10 +61,16 @@ void loop() {
         0x04FB4AB5, // TCL / Thomson
         0x807F02FD, // Hisense / Supra / Mystery
         0x40BF48B7, // Philips / Sharp
-        0x10EF08F7  // Xiaomi / Haier
+        0x10EF08F7, // Xiaomi / Haier
+        0x83F402FD, // InFocus проекторы (Power Toggle, серия IN100/IN110 и др.)
+        0x83F44EA1, // InFocus проекторы (Power Off / Standby для части моделей)
+        0x83F417E8, // InFocus проекторы (альтернативный Power / IN5500)
+        0x83F48778  // InFocus проекторы (дополнительный код питания)
       };
 
-      for (int i = 0; i < 7; i++) {
+      int numCodes = sizeof(codes) / sizeof(codes[0]);
+
+      for (int i = 0; i < numCodes; i++) {
         digitalWrite(ledPin, LOW);
         for (int r = 0; r < 3; r++) {
           sendNEC(codes[i], i == 0);
