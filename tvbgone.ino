@@ -1,7 +1,8 @@
-const int irPin = 4;      // Плюс ИК-светодиода (GPIO 4)
-const int btnPin = 9;     // Встроенная кнопка BOOT на плате (GPIO 9)
-const int ledPin = 8;     // Встроенный синий светодиод на плате
+const int irPin = 4;    // Плюс ИК-светодиода (GPIO 4)
+const int btnPin = 9;   // Встроенная кнопка BOOT на плате (GPIO 9)
+const int ledPin = 8;   // Встроенный синий светодиод на плате
 
+// Функция генерации несущей частоты 38 кГц вручную
 void pulseIR(long microsecs) {
   while (microsecs > 0) {
     digitalWrite(irPin, HIGH);
@@ -12,77 +13,63 @@ void pulseIR(long microsecs) {
   }
 }
 
+// Отправка стандартного 32-битного кода NEC
 void sendNEC(uint32_t data, bool isSamsung = false) {
   if (isSamsung) {
     pulseIR(4500); delayMicroseconds(4500);
   } else {
     pulseIR(9000); delayMicroseconds(4500);
   }
+
   for (int i = 31; i >= 0; i--) {
     pulseIR(560);
-    if ((data >> i) & 1) delayMicroseconds(1690);
-    else delayMicroseconds(560);
-  }
-  pulseIR(560);
-}
-
-void sendSony(uint16_t data) {
-  for (int r = 0; r < 3; r++) {
-    pulseIR(2400); delayMicroseconds(600);
-    for (int i = 11; i >= 0; i--) {
-      if ((data >> i) & 1) pulseIR(1200);
-      else pulseIR(600);
-      delayMicroseconds(600);
+    if (data & (1UL << i)) {
+      delayMicroseconds(1690); // Логическая 1
+    } else {
+      delayMicroseconds(560);  // Логический 0
     }
-    delay(25);
   }
+  pulseIR(560); // Стоп-бит
 }
 
 void setup() {
   pinMode(irPin, OUTPUT);
   pinMode(btnPin, INPUT_PULLUP);
   pinMode(ledPin, OUTPUT);
-  digitalWrite(ledPin, HIGH);
-
-  for (int i = 0; i < 2; i++) {
-    digitalWrite(ledPin, LOW); delay(150);
-    digitalWrite(ledPin, HIGH); delay(150);
-  }
+  digitalWrite(ledPin, HIGH); // Выключаем встроенный диод (на C3 инвертирован)
 }
 
 void loop() {
+  // Проверка нажатия кнопки BOOT на плате
   if (digitalRead(btnPin) == LOW) {
-    delay(50);
-    if (digitalRead(btnPin) == LOW) {
-      uint32_t codes[] = {
-        0xE0E040BF, // Samsung
-        0x20DF10EF, // LG / Toshiba
-        0x00FF02FD, // DEXP / DNS / BBK / Приставки
-        0x04FB4AB5, // TCL / Thomson
-        0x807F02FD, // Hisense / Supra / Mystery
-        0x40BF48B7, // Philips / Sharp
-        0x10EF08F7, // Xiaomi / Haier
-        0x83F402FD, // InFocus проекторы (Power Toggle, серия IN100/IN110 и др.)
-        0x83F44EA1, // InFocus проекторы (Power Off / Standby для части моделей)
-        0x83F417E8, // InFocus проекторы (альтернативный Power / IN5500)
-        0x83F48778  // InFocus проекторы (дополнительный код питания)
-      };
+    digitalWrite(ledPin, LOW); // Зажигаем синий индикатор
 
-      int numCodes = sizeof(codes) / sizeof(codes[0]);
+    // --- КОДЫ ДЛЯ ПРОЕКТОРОВ INFOCUS ---
+    sendNEC(0x83F417E8, false); // InFocus Power (основной код серии IN)
+    delay(400);
+    sendNEC(0x83F417E8, false); // Повтор сигнала для подтверждения выключения проектора
+    delay(200);
+    sendNEC(0xC12F8877, false); // InFocus Power (альтернативный код для других серий)
+    delay(400);
+    sendNEC(0xC12F8877, false); // Повтор сигнала для подтверждения
+    delay(200);
 
-      for (int i = 0; i < numCodes; i++) {
-        digitalWrite(ledPin, LOW);
-        for (int r = 0; r < 3; r++) {
-          sendNEC(codes[i], i == 0);
-          delay(40);
-        }
-        digitalWrite(ledPin, HIGH);
-        delay(200);
-      }
+    // --- КОДЫ ДЛЯ HITACHI TV ---
+    sendNEC(0x50AF3EC1, false); // Hitachi TV Power (основной NEC код)
+    delay(200);
+    sendNEC(0x00DF0CF3, false); // Hitachi TV Power (альтернативный код)
+    delay(200);
+    sendNEC(0x1CE348B7, false); // Hitachi / Vestel шасси (часто в современных моделях)
+    delay(200);
 
-      digitalWrite(ledPin, LOW);
-      sendSony(0xA90);
-      digitalWrite(ledPin, HIGH);
-    }
+    // --- ОСТАЛЬНЫЕ ПОПУЛЯРНЫЕ ТВ ---
+    sendNEC(0xE0E040BF, true);  // Samsung TV Power
+    delay(200);
+    sendNEC(0x20DF10EF, false); // LG TV Power
+    delay(200);
+    sendNEC(0x00FF00FF, false); // Универсальный код (DEXP, DNS, TCL, BBK и др.)
+
+    digitalWrite(ledPin, HIGH); // Гасим индикатор
+    delay(500); // Защита от дребезга контактов
   }
 }
