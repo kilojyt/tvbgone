@@ -1,6 +1,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
+#include "esp_sleep.h"
 
 const int irPin = 4;    // Плюс ИК-светодиода (GPIO 4)
 const int btnPin = 9;   // Кнопка BOOT (GPIO 9, поддерживает пробуждение из сна)
@@ -28,10 +29,9 @@ struct IRDevice {
   Protocol proto;
   uint32_t code;
   bool isProjector;
-  bool isTop; // Входит в быстрый режим (Топ-12 самых частых)
+  bool isTop;
 };
 
-// База устройств (первые помечены как isTop = true для быстрого режима)
 const IRDevice devices[] = {
   // === ТОП-12 (БЫСТРЫЙ РЕЖИМ - 1.5 СЕКУНДЫ) ===
   {"Samsung TV (Main)",     PROTO_SAMSUNG, 0xE0E040BF, false, true},
@@ -188,7 +188,6 @@ void goToDeepSleep() {
   digitalWrite(ledPin, HIGH);
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
-  // Пробуждение при нажатии кнопки BOOT (LOW на GPIO 9)
   esp_deep_sleep_enable_gpio_wakeup(1ULL << btnPin, ESP_GPIO_WAKEUP_GPIO_LOW);
   esp_deep_sleep_start();
 }
@@ -209,10 +208,10 @@ void handleRoot() {
   html += "</style></head><body>";
   html += "<h2>TV-B-Gone ESP32</h2><p>Пульт управления и перебора</p>";
   
-  html += "<button class='btn fast' onclick=\"fetch('/fast')\">⚡ БЫСТРЫЙ УДАР (ТОП-12)</button>";
-  html += "<button class='btn full' onclick=\"fetch('/full')\">☢️ ПОЛНАЯ БАЗА (ВСЕ ТВ)</button>";
-  html += "<button class='btn stop' onclick=\"fetch('/stop')\">⏹ СТОП</button>";
-  html += "<button class='btn sleep' onclick=\"fetch('/sleep')\">💤 УСЫПИТЬ ПЛАТУ (DEEP SLEEP)</button>";
+  html += "<button class='btn fast' onclick=\"fetch('/fast')\">БЫСТРЫЙ УДАР (ТОП-12)</button>";
+  html += "<button class='btn full' onclick=\"fetch('/full')\">ПОЛНАЯ БАЗА (ВСЕ ТВ)</button>";
+  html += "<button class='btn stop' onclick=\"fetch('/stop')\">СТОП</button>";
+  html += "<button class='btn sleep' onclick=\"fetch('/sleep')\">УСЫПИТЬ ПЛАТУ (DEEP SLEEP)</button>";
 
   html += "<h3>Точечный выбор:</h3><div class='grid'>";
   for (int i = 0; i < numDevices; i++) {
@@ -222,23 +221,33 @@ void handleRoot() {
   server.send(200, "text/html", html);
 }
 
+void handleFast() { startAttack(false); server.send(200, "text/plain", "OK"); }
+void handleFull() { startAttack(true);  server.send(200, "text/plain", "OK"); }
+void handleStop() { stopAttack();       server.send(200, "text/plain", "OK"); }
+void handleSleep(){ server.send(200, "text/plain", "SLEEP"); delay(200); goToDeepSleep(); }
+void handleOne()  {
+  lastActivityTime = millis();
+  if (server.hasArg("id")) {
+    int id = server.arg("id").toInt();
+    if (id >= 0 && id < numDevices) sendSingleDevice(id);
+  }
+  server.send(200, "text/plain", "OK");
+}
+
 void setup() {
   pinMode(irPin, OUTPUT);
   pinMode(btnPin, INPUT_PULLUP);
   pinMode(ledPin, OUTPUT);
   digitalWrite(ledPin, HIGH);
 
-  // Если проснулись от нажатия кнопки — сразу запускаем быстрый режим!
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO) {
     startAttack(false);
   }
 
-  // Запуск Wi-Fi и Captive Portal
   WiFi.mode(WIFI_AP);
   WiFi.softAP(apSSID);
   dnsServer.start(DNS_PORT, "*", WiFi.softAPIP());
 
   server.on("/", handleRoot);
-  server.on("/fast", []() { startAttack(false); server.send(200, "text/plain", "OK"); });
-  server.on("/full", []() { startAttack(true);  server.send(200, "text/plain", "OK"); });
-  server.on("/stop", []() { stopAttack();       server.send(200, "text/plain", "OK"); });
+  server.on("/fast", handleFast);
+  server.on("/full", handleFull);
