@@ -4,23 +4,21 @@
 #include "esp_sleep.h"
 
 const int irPin = 4;    // Плюс ИК-светодиода (GPIO 4)
-const int btnPin = 9;   // Кнопка BOOT (GPIO 9, поддерживает пробуждение из сна)
+const int btnPin = 9;   // Кнопка BOOT (GPIO 9)
 const int ledPin = 8;   // Встроенный синий светодиод
 
-// Настройки Wi-Fi точки доступа
 const char* apSSID = "TV-B-Gone-Pro";
 const byte DNS_PORT = 53;
 
 WebServer server(80);
 DNSServer dnsServer;
 
-// Флаги и таймеры состояния
 bool isRunning = false;
 bool runFullMode = false;
 int currentIndex = 0;
 unsigned long lastActionTime = 0;
 unsigned long lastActivityTime = 0;
-const unsigned long SLEEP_TIMEOUT = 180000; // Сон через 3 минуты бездействия
+const unsigned long SLEEP_TIMEOUT = 180000;
 
 enum Protocol { PROTO_NEC, PROTO_SAMSUNG, PROTO_SONY12, PROTO_SONY15, PROTO_RC5 };
 
@@ -33,7 +31,7 @@ struct IRDevice {
 };
 
 const IRDevice devices[] = {
-  // === ТОП-12 (БЫСТРЫЙ РЕЖИМ - 1.5 СЕКУНДЫ) ===
+  // === ТОП-12 (БЫСТРЫЙ РЕЖИМ) ===
   {"Samsung TV (Main)",     PROTO_SAMSUNG, 0xE0E040BF, false, true},
   {"LG TV (Main)",          PROTO_NEC,     0x20DF10EF, false, true},
   {"Universal China 1",     PROTO_NEC,     0x00FF00FF, false, true},
@@ -47,7 +45,7 @@ const IRDevice devices[] = {
   {"InFocus Projector",     PROTO_NEC,     0x83F417E8, true,  true},
   {"Epson Projector",       PROTO_NEC,     0xC1AA09F6, true,  true},
 
-  // === ОСТАЛЬНЫЕ ПРОЕКТОРЫ ===
+  // === ПРОЕКТОРЫ ===
   {"InFocus Alt",           PROTO_NEC,     0xC12F8877, true,  false},
   {"BenQ Main",             PROTO_NEC,     0x000C40BF, true,  false},
   {"BenQ Alt",              PROTO_NEC,     0xC12F08F7, true,  false},
@@ -62,7 +60,7 @@ const IRDevice devices[] = {
   {"Everycom / TouYinger",  PROTO_NEC,     0x00FF00FF, true,  false},
   {"Thundeal / AUN",        PROTO_NEC,     0x00FFA25D, true,  false},
 
-  // === ДОПОЛНИТЕЛЬНЫЕ ТЕЛЕВИЗОРЫ ===
+  // === ДОПОЛНИТЕЛЬНЫЕ ТВ ===
   {"Sony TV (Alt 15-bit)",  PROTO_SONY15,  0x2A90,     false, false},
   {"Sony Discrete Off",     PROTO_SONY12,  0xF50,      false, false},
   {"Philips Alt (RC5)",     PROTO_RC5,     0x80C,      false, false},
@@ -80,21 +78,18 @@ const IRDevice devices[] = {
   {"Pioneer Plasma/TV",     PROTO_NEC,     0xA55A38C7, false, false},
   {"Insignia / Dynex",      PROTO_NEC,     0x61A0F00F, false, false},
   {"Magnavox / Funai",      PROTO_NEC,     0x00FD00FF, false, false},
-
-  // === СНГ, КИТАЙ И ПРИСТАВКИ ===
-  {"China Universal 3 (Harper/Vekta)",      PROTO_NEC, 0x00FFA25D, false, false},
-  {"China Universal 4 (Erisson/Rolsen)",    PROTO_NEC, 0x00FF02FD, false, false},
-  {"China Universal 5 (Starwind/Novex)",    PROTO_NEC, 0x00FE50AF, false, false},
-  {"China Universal 6 (Econ/GoldStar)",     PROTO_NEC, 0x00FF807F, false, false},
-  {"China Universal 7 (Shivaki/Akai)",      PROTO_NEC, 0x00FF12ED, false, false},
-  {"China Universal 10 (Fusion/Irbis)",     PROTO_NEC, 0x00FF50AF, false, false},
-  {"Skyworth / Coocaa / Metz Blue",         PROTO_NEC, 0x0E0E00FF, false, false},
-  {"BBK Alt",                               PROTO_NEC, 0x00FF629D, false, false}
+  {"China Universal 3",     PROTO_NEC,     0x00FFA25D, false, false},
+  {"China Universal 4",     PROTO_NEC,     0x00FF02FD, false, false},
+  {"China Universal 5",     PROTO_NEC,     0x00FE50AF, false, false},
+  {"China Universal 6",     PROTO_NEC,     0x00FF807F, false, false},
+  {"China Universal 7",     PROTO_NEC,     0x00FF12ED, false, false},
+  {"China Universal 10",    PROTO_NEC,     0x00FF50AF, false, false},
+  {"Skyworth / Coocaa",     PROTO_NEC,     0x0E0E00FF, false, false},
+  {"BBK Alt",               PROTO_NEC,     0x00FF629D, false, false}
 };
 
 const int numDevices = sizeof(devices) / sizeof(devices[0]);
 
-// --- ИК-ГЕНЕРАТОРЫ ---
 void pulseIR(long microsecs) {
   while (microsecs > 0) {
     digitalWrite(irPin, HIGH);
@@ -144,7 +139,6 @@ void sendRC5(uint32_t data) {
     }
   }
 }
-
 void sendSingleDevice(int idx) {
   digitalWrite(ledPin, LOW);
   const IRDevice& dev = devices[idx];
@@ -168,7 +162,6 @@ void sendSingleDevice(int idx) {
   digitalWrite(ledPin, HIGH);
 }
 
-// --- УПРАВЛЕНИЕ ЦИКЛОМ И СНОМ ---
 void startAttack(bool full) {
   isRunning = true;
   runFullMode = full;
@@ -192,27 +185,23 @@ void goToDeepSleep() {
   esp_deep_sleep_start();
 }
 
-// --- ВЕБ-ИНТЕРФЕЙС ---
 void handleRoot() {
   lastActivityTime = millis();
   String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'>";
   html += "<meta name='viewport' content='width=device-width, initial-scale=1.0'>";
   html += "<title>TV-B-Gone Pro</title><style>";
   html += "body{font-family:sans-serif;background:#121212;color:#fff;text-align:center;margin:0;padding:15px;}";
-  html += "h2{color:#00e676;margin-bottom:5px;} p{color:#aaa;font-size:14px;margin-top:0;}";
-  html += ".btn{display:block;width:100%;padding:16px;margin:10px 0;font-size:18px;font-weight:bold;border:none;border-radius:10px;cursor:pointer;color:#fff;}";
-  html += ".fast{background:#ff9100;} .full{background:#ff1744;} .stop{background:#424242;} .sleep{background:#2979ff;font-size:14px;padding:12px;}";
-  html += ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px;}";
-  html += ".item{background:#1e1e1e;border:1px solid #333;color:#eee;padding:12px 5px;border-radius:8px;font-size:13px;cursor:pointer;}";
-  html += ".item:active{background:#00e676;color:#000;}";
+  html += "h2{color:#00e676;margin-bottom:5px;}";
+  html += ".btn{display:block;width:100%;padding:16px;margin:10px 0;font-size:18px;font-weight:bold;border:none;border-radius:10px;color:#fff;}";
+  html += ".fast{background:#ff9100;} .full{background:#ff1744;} .stop{background:#424242;} .sleep{background:#2979ff;font-size:14px;}";
+  html += ".grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:15px;}";
+  html += ".item{background:#1e1e1e;border:1px solid #333;color:#eee;padding:12px 5px;border-radius:8px;font-size:13px;}";
   html += "</style></head><body>";
-  html += "<h2>TV-B-Gone ESP32</h2><p>Пульт управления и перебора</p>";
-  
+  html += "<h2>TV-B-Gone ESP32</h2>";
   html += "<button class='btn fast' onclick=\"fetch('/fast')\">БЫСТРЫЙ УДАР (ТОП-12)</button>";
   html += "<button class='btn full' onclick=\"fetch('/full')\">ПОЛНАЯ БАЗА (ВСЕ ТВ)</button>";
   html += "<button class='btn stop' onclick=\"fetch('/stop')\">СТОП</button>";
-  html += "<button class='btn sleep' onclick=\"fetch('/sleep')\">УСЫПИТЬ ПЛАТУ (DEEP SLEEP)</button>";
-
+  html += "<button class='btn sleep' onclick=\"fetch('/sleep')\">УСЫПИТЬ ПЛАТУ</button>";
   html += "<h3>Точечный выбор:</h3><div class='grid'>";
   for (int i = 0; i < numDevices; i++) {
     html += "<button class='item' onclick=\"fetch('/one?id=" + String(i) + "')\">" + String(devices[i].name) + "</button>";
@@ -251,3 +240,59 @@ void setup() {
   server.on("/", handleRoot);
   server.on("/fast", handleFast);
   server.on("/full", handleFull);
+  server.on("/stop", handleStop);
+  server.on("/sleep", handleSleep);
+  server.on("/one", handleOne);
+  server.onNotFound(handleRoot);
+  server.begin();
+
+  lastActivityTime = millis();
+}
+
+void loop() {
+  dnsServer.processNextRequest();
+  server.handleClient();
+
+  static bool btnPressed = false;
+  static unsigned long pressStart = 0;
+
+  if (digitalRead(btnPin) == LOW) {
+    if (!btnPressed) {
+      btnPressed = true;
+      pressStart = millis();
+    }
+  } else if (btnPressed) {
+    unsigned long duration = millis() - pressStart;
+    btnPressed = false;
+
+    if (duration > 50) {
+      if (isRunning) {
+        stopAttack();
+      } else if (duration >= 800) {
+        startAttack(true);
+      } else {
+        startAttack(false);
+      }
+    }
+  }
+
+  if (isRunning && (millis() - lastActionTime >= 110)) {
+    while (currentIndex < numDevices) {
+      if (runFullMode || devices[currentIndex].isTop) {
+        sendSingleDevice(currentIndex);
+        currentIndex++;
+        lastActionTime = millis();
+        break;
+      }
+      currentIndex++;
+    }
+
+    if (currentIndex >= numDevices) {
+      stopAttack();
+    }
+  }
+
+  if (!isRunning && (millis() - lastActivityTime > SLEEP_TIMEOUT)) {
+    goToDeepSleep();
+  }
+}
